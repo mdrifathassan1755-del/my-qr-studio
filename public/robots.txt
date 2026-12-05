@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://inquisitive-marzipan-39a62e.netlify.app/sitemap.xml
