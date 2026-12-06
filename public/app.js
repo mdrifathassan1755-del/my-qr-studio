@@ -6,7 +6,7 @@ const $=id=>document.getElementById(id);
 const toast=(m)=>{const t=$('toast');if(t){t.textContent=m;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),3200)}};
 if(!window.supabase||!cfg.SUPABASE_URL||!cfg.SUPABASE_ANON_KEY){toast('Supabase config পাওয়া যায়নি।');return;}
 const db=window.supabase.createClient(cfg.SUPABASE_URL,cfg.SUPABASE_ANON_KEY);
-let session=null, profile=null, editing=null, savedImages=[], qrAccent='#8b7cff', recoveryMode=false;
+let session=null, profile=null, editing=null, savedImages=[], qrAccent='#8b7cff', recoveryMode=false, recoveryEventSeen=false, recoveryWaitResolve=null;
 const themeColors={violet:['#7568ef','#c2b6ff'],ocean:['#087eae','#73dce8'],rose:['#c54b91','#ffb4ce'],amber:['#b8752c','#ffe09b']};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const setMsg=m=>{if($('authMessage'))$('authMessage').textContent=m};
@@ -77,14 +77,42 @@ function setup(){
  setup();
  // Listen before getSession so the Supabase PASSWORD_RECOVERY event is not missed.
  db.auth.onAuthStateChange((event)=>{
-  if(event==='PASSWORD_RECOVERY'){setTimeout(()=>showPasswordReset('Recovery link যাচাই হয়েছে। নতুন পাসওয়ার্ড সেট করো।'),0);return;}
+  if(event==='PASSWORD_RECOVERY'){
+   recoveryEventSeen=true;
+   if(recoveryWaitResolve){recoveryWaitResolve();recoveryWaitResolve=null;}
+   setTimeout(()=>showPasswordReset('Recovery link যাচাই হয়েছে। নতুন পাসওয়ার্ড সেট করো।'),0);
+   return;
+  }
   if(['SIGNED_IN','SIGNED_OUT','INITIAL_SESSION','USER_UPDATED'].includes(event))setTimeout(()=>{if(!recoveryMode)refresh();},0);
  });
- const {data:{session:initialSession}}=await db.auth.getSession();
- const isResetRoute=new URLSearchParams(location.search).get('reset')==='1';
+ const params=new URLSearchParams(location.search);
+ const hashParams=new URLSearchParams(location.hash.startsWith('#')?location.hash.slice(1):location.hash);
+ const isResetRoute=params.get('reset')==='1'||hashParams.get('type')==='recovery'||hashParams.has('access_token')||params.has('code');
  if(isResetRoute){
-  if(initialSession){showPasswordReset('Recovery link যাচাই হয়েছে। নতুন পাসওয়ার্ড সেট করো।');}
-  else{setMsg('Recovery link যাচাই করা যায়নি বা মেয়াদ শেষ। Forgot Password থেকে নতুন লিংক নিয়ে ইমেইলের বোতামটি আবার খোলো।');}
+  setMsg('পাসওয়ার্ড রিসেট লিংক যাচাই হচ্ছে… একটু অপেক্ষা করো।');
+  let initialSession=null;
+  try{
+   const result=await db.auth.getSession();
+   if(result.error)throw result.error;
+   initialSession=result.data?.session||null;
+  }catch(e){console.warn('Recovery session check:',e);}
+  if(!initialSession&&!recoveryEventSeen){
+   await Promise.race([
+    new Promise(resolve=>{recoveryWaitResolve=resolve;}),
+    new Promise(resolve=>setTimeout(resolve,12000))
+   ]);
+   recoveryWaitResolve=null;
+   try{
+    const result=await db.auth.getSession();
+    if(result.data?.session)initialSession=result.data.session;
+   }catch(e){console.warn('Recovery session retry:',e);}
+  }
+  if(initialSession||recoveryEventSeen){
+   showPasswordReset('Recovery link যাচাই হয়েছে। এখন নতুন পাসওয়ার্ড সেট করো।');
+  }else{
+   const errorText=params.get('error_description')||hashParams.get('error_description')||params.get('error')||hashParams.get('error');
+   setMsg(errorText?'লিংক যাচাই করা যায়নি: '+errorText:'লিংক যাচাই করা যায়নি বা মেয়াদ শেষ। Gmail থেকে সর্বশেষ Reset Password ইমেইলটি খুলে আবার চেষ্টা করো।');
+  }
   return;
  }
  await refresh();
