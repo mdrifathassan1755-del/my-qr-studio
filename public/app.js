@@ -6,7 +6,7 @@ const $=id=>document.getElementById(id);
 const toast=(m)=>{const t=$('toast');if(t){t.textContent=m;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),3200)}};
 if(!window.supabase||!cfg.SUPABASE_URL||!cfg.SUPABASE_ANON_KEY){toast('Supabase config পাওয়া যায়নি।');return;}
 const db=window.supabase.createClient(cfg.SUPABASE_URL,cfg.SUPABASE_ANON_KEY);
-let session=null, profile=null, editing=null, savedImages=[], qrAccent='#8b7cff';
+let session=null, profile=null, editing=null, savedImages=[], qrAccent='#8b7cff', recoveryMode=false;
 const themeColors={violet:['#7568ef','#c2b6ff'],ocean:['#087eae','#73dce8'],rose:['#c54b91','#ffb4ce'],amber:['#b8752c','#ffe09b']};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const setMsg=m=>{if($('authMessage'))$('authMessage').textContent=m};
@@ -28,12 +28,41 @@ async function adminAction(action,id){if(!confirm(action==='delete'?'এই User
 async function createUser(e){e.preventDefault();const btn=e.submitter;btn.disabled=true;try{const {data}=await db.auth.getSession();const r=await fetch('/.netlify/functions/admin-create-user',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+data.session.access_token},body:JSON.stringify({display_name:$('newUserName').value,email:$('newUserEmail').value,password:$('newUserPassword').value})});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||'User create failed');toast('Approved User account তৈরি হয়েছে।');$('createUserForm').reset();await loadAdmin();}catch(e){toast(e.message)}finally{btn.disabled=false;}}
 function showPublicPage(d){document.querySelector('.hero')?.classList.add('hidden');document.querySelector('.workspace')?.classList.add('hidden');$('accountPanel')?.classList.add('hidden');$('pendingPanel')?.classList.add('hidden');$('myQrPanel')?.classList.add('hidden');$('adminPanel')?.classList.add('hidden');const shell=document.querySelector('.shell');const old=$('publicPage');if(old)old.remove();const colors=themeColors[d.theme]||themeColors.violet;const box=document.createElement('section');box.id='publicPage';box.className='public-page';const imgs=(Array.isArray(d.image_paths)?d.image_paths:[]).map(x=>typeof x==='string'?x:x?.url).filter(Boolean);const links=(Array.isArray(d.links)?d.links:[]).filter(x=>x&&/^https?:\/\//i.test(x.url||''));box.innerHTML=`<div class="page-cover" style="background:linear-gradient(115deg,${colors[0]},${colors[1]})"><div class="cover-title"><div class="page-kicker">A MESSAGE FOR YOU</div><h1>${esc(d.title||'আমার পেজ')}</h1></div></div><div class="public-content"><p>${esc(d.body||'')}</p><div class="public-images">${imgs.map(src=>`<img loading="lazy" src="${esc(src)}" alt="QR page image">`).join('')}</div><div class="public-links">${links.map(x=>`<a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.label||'Website')} ↗</a>`).join('')}</div></div>`;shell.insertBefore(box,document.querySelector('footer'));}
 async function loadPublic(){const slug=new URLSearchParams(location.search).get('p');if(!slug)return false;hideCreator();const {data,error}=await db.from('qr_pages').select('title,body,theme,links,image_paths,is_published').eq('slug',slug).eq('is_published',true).maybeSingle();if(error||!data){const box=document.createElement('section');box.className='data-panel';box.textContent='এই QR পেজটি পাওয়া যায়নি অথবা প্রকাশিত নয়।';document.querySelector('.shell').insertBefore(box,document.querySelector('footer'));return true;}showPublicPage(data);return true;}
-async function refresh(){const {data:{session:s}}=await db.auth.getSession();session=s;if(!session){profile=null;show('authSignedOut',true);show('authSignedIn',false);hideCreator();show('accountPanel',true);return;}const {data:p,error}=await db.from('profiles').select('*').eq('id',session.user.id).maybeSingle();if(error||!p){setMsg('Profile load হয়নি। Supabase-এর MIGRATE-AND-RUN.sql চালানো আছে কি না দেখো.');return;}profile=p;show('authSignedOut',false);show('authSignedIn',true);$('accountName').textContent=p.display_name||session.user.email;$('accountEmail').textContent=session.user.email;$('accountStatus').textContent=p.role==='admin'?'MASTER ADMIN':p.status.toUpperCase();show('accountPanel',true);if(p.status!=='approved'){hideCreator();show('pendingPanel',true);return;}showCreator();show('pendingPanel',false);show('myQrPanel',true);await loadMyQr();if(p.role==='admin'){show('adminPanel',true);await loadAdmin();}else show('adminPanel',false);}
+function showPasswordReset(message=''){
+ recoveryMode=true;
+ show('authSignedOut',false);show('authSignedIn',false);show('passwordResetPanel',true);
+ show('pendingPanel',false);show('myQrPanel',false);show('adminPanel',false);
+ document.querySelector('.hero')?.classList.add('hidden');document.querySelector('.workspace')?.classList.add('hidden');
+ if($('passwordResetMessage'))$('passwordResetMessage').textContent=message;
+}
+function leavePasswordReset(message){
+ recoveryMode=false;show('passwordResetPanel',false);show('authSignedOut',true);show('authSignedIn',false);
+ const cleanUrl=location.origin+location.pathname;history.replaceState({},document.title,cleanUrl);
+ setMsg(message);
+}
+async function saveNewPassword(){
+ const password=$('newPassword').value,confirmPassword=$('confirmNewPassword').value;
+ if(password.length<8){$('passwordResetMessage').textContent='পাসওয়ার্ড কমপক্ষে ৮ অক্ষরের হতে হবে।';return;}
+ if(password!==confirmPassword){$('passwordResetMessage').textContent='দুটি পাসওয়ার্ড মিলছে না।';return;}
+ const btn=$('saveNewPasswordBtn');btn.disabled=true;btn.textContent='Updating...';
+ try{
+  const {data:{session:activeSession},error:sessionError}=await db.auth.getSession();
+  if(sessionError)throw sessionError;
+  if(!activeSession)throw new Error('Recovery session পাওয়া যায়নি। লিংকের মেয়াদ শেষ হতে পারে। Forgot Password দিয়ে নতুন লিংক নাও।');
+  const {error}=await db.auth.updateUser({password});if(error)throw error;
+  await db.auth.signOut();
+  $('newPassword').value='';$('confirmNewPassword').value='';
+  leavePasswordReset('পাসওয়ার্ড সফলভাবে পরিবর্তন হয়েছে। এখন নতুন পাসওয়ার্ড দিয়ে Login করো।');
+ }catch(e){$('passwordResetMessage').textContent=e.message||'পাসওয়ার্ড পরিবর্তন করা যায়নি।';}
+ finally{btn.disabled=false;btn.textContent='Update Password';}
+}
+async function refresh(){if(recoveryMode)return;const {data:{session:s}}=await db.auth.getSession();session=s;if(!session){profile=null;show('authSignedOut',true);show('authSignedIn',false);hideCreator();show('accountPanel',true);return;}const {data:p,error}=await db.from('profiles').select('*').eq('id',session.user.id).maybeSingle();if(error||!p){setMsg('Profile load হয়নি। Supabase-এর MIGRATE-AND-RUN.sql চালানো আছে কি না দেখো.');return;}profile=p;show('authSignedOut',false);show('authSignedIn',true);$('accountName').textContent=p.display_name||session.user.email;$('accountEmail').textContent=session.user.email;$('accountStatus').textContent=p.role==='admin'?'MASTER ADMIN':p.status.toUpperCase();show('accountPanel',true);if(p.status!=='approved'){hideCreator();show('pendingPanel',true);return;}showCreator();show('pendingPanel',false);show('myQrPanel',true);await loadMyQr();if(p.role==='admin'){show('adminPanel',true);await loadAdmin();}else show('adminPanel',false);}
 function setup(){
  document.querySelectorAll('.swatch').forEach(b=>b.addEventListener('click',()=>{const palette={violet:'#8b7cff',ocean:'#35c8e6',rose:'#f078b5',amber:'#f0b34f'};qrAccent=palette[b.dataset.color]||'#8b7cff';}));
  $('showRegisterBtn').addEventListener('click',()=>{const is=$('registerNameWrap').classList.contains('hidden');show('registerNameWrap',is);$('signInBtn').textContent=is?'Create account':'Login';$('showRegisterBtn').textContent=is?'Back to Login':'নতুন অ্যাকাউন্ট খুলুন';$('authPassword').autocomplete=is?'new-password':'current-password';setMsg(is?'নতুন অ্যাকাউন্ট তৈরি করলে Admin অনুমোদনের পর ব্যবহার করতে পারবে।':'Login করো।');});
  $('signInBtn').addEventListener('click',async()=>{const email=$('authEmail').value.trim(),password=$('authPassword').value;try{if(!$('registerNameWrap').classList.contains('hidden')){const name=$('registerName').value.trim();if(!name)throw new Error('নাম লিখো।');const {error}=await db.auth.signUp({email,password,options:{data:{display_name:name}}});if(error)throw error;setMsg('Registration হয়েছে। ইমেইল Confirm করে Admin approval-এর অপেক্ষা করো।');}else{const {error}=await db.auth.signInWithPassword({email,password});if(error)throw error;await refresh();}}catch(e){setMsg(e.message||'Authentication failed');}});
- $('forgotBtn').addEventListener('click',async()=>{const email=$('authEmail').value.trim();if(!email){setMsg('আগে ইমেইল লিখো।');return;}const {error}=await db.auth.resetPasswordForEmail(email,{redirectTo:location.origin});setMsg(error?error.message:'Password reset email পাঠানো হয়েছে।');});
+ $('forgotBtn').addEventListener('click',async()=>{const email=$('authEmail').value.trim();if(!email){setMsg('আগে ইমেইল লিখো।');return;}const btn=$('forgotBtn');btn.disabled=true;try{const {error}=await db.auth.resetPasswordForEmail(email,{redirectTo:location.origin+'/?reset=1'});setMsg(error?error.message:'Password reset email পাঠানো হয়েছে। ইমেইলের লিংক খুললে এখানেই নতুন পাসওয়ার্ড দেওয়ার ফর্ম আসবে।');}catch(e){setMsg(e.message||'Reset email পাঠানো যায়নি।');}finally{btn.disabled=false;}});
+ $('saveNewPasswordBtn').addEventListener('click',saveNewPassword);
  $('signOutBtn').addEventListener('click',async()=>{await db.auth.signOut();session=null;profile=null;hideCreator();show('pendingPanel',false);setMsg('Logout হয়েছে।');});
  $('createUserForm').addEventListener('submit',createUser);
  $('adminUsers').addEventListener('click',async e=>{const b=e.target.closest('[data-user-action]');if(!b)return;try{await adminAction(b.dataset.userAction,b.dataset.userId)}catch(err){toast(err.message)}});
@@ -43,5 +72,21 @@ function setup(){
  const old=$('download'),fresh=old.cloneNode(true);old.replaceWith(fresh);fresh.addEventListener('click',()=>{const c=$('qr').querySelector('canvas');const im=$('qr').querySelector('img');if(!c&&!im){toast('আগে QR তৈরি করো।');return;}fresh.disabled=true;const oldText=fresh.textContent;fresh.textContent='Preparing...';const done=()=>{fresh.disabled=false;fresh.textContent=oldText;};try{const source=c?c.toDataURL('image/png'):im.src;if(source.startsWith('data:')){const a=document.createElement('a');a.href=source;a.download='my-qr-studio.png';document.body.appendChild(a);a.click();a.remove();setTimeout(done,700);}else{fetch(source).then(r=>r.blob()).then(blob=>{const u=URL.createObjectURL(blob);const a=document.createElement('a');a.href=u;a.download='my-qr-studio.png';a.click();setTimeout(()=>{URL.revokeObjectURL(u);done()},700)}).catch(()=>{done();toast('Download ব্যর্থ হয়েছে। আবার চেষ্টা করো।')});}}catch(e){done();toast('Download ব্যর্থ হয়েছে।')}});
  $('clear').addEventListener('click',()=>{editing=null;savedImages=[];$('photoGallery').innerHTML='';$('photoCount').textContent='';$('qrStatus').textContent='এখনো তৈরি হয়নি';},true);
 }
-(async()=>{if(await loadPublic())return;setup();await refresh();db.auth.onAuthStateChange(()=>setTimeout(refresh,0));})();
+(async()=>{
+ if(await loadPublic())return;
+ setup();
+ // Listen before getSession so the Supabase PASSWORD_RECOVERY event is not missed.
+ db.auth.onAuthStateChange((event)=>{
+  if(event==='PASSWORD_RECOVERY'){setTimeout(()=>showPasswordReset('Recovery link যাচাই হয়েছে। নতুন পাসওয়ার্ড সেট করো।'),0);return;}
+  if(['SIGNED_IN','SIGNED_OUT','INITIAL_SESSION','USER_UPDATED'].includes(event))setTimeout(()=>{if(!recoveryMode)refresh();},0);
+ });
+ const {data:{session:initialSession}}=await db.auth.getSession();
+ const isResetRoute=new URLSearchParams(location.search).get('reset')==='1';
+ if(isResetRoute){
+  if(initialSession){showPasswordReset('Recovery link যাচাই হয়েছে। নতুন পাসওয়ার্ড সেট করো।');}
+  else{setMsg('Recovery link যাচাই করা যায়নি বা মেয়াদ শেষ। Forgot Password থেকে নতুন লিংক নিয়ে ইমেইলের বোতামটি আবার খোলো।');}
+  return;
+ }
+ await refresh();
+})();
 })();
