@@ -93,6 +93,16 @@ footer{border-top:1px solid var(--line);padding:18px 0 26px;color:#76819d;font:1
  <div id="authSignedIn" class="hidden">
   <div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap"><div><strong id="accountName">Account</strong><span id="accountStatus" class="status-pill"></span><div id="accountEmail" class="account-note"></div></div><button id="signOutBtn">Logout</button></div>
  </div>
+ <div id="passwordResetPanel" class="hidden">
+  <h2 style="margin:0 0 8px;font:700 18px Manrope,'Hind Siliguri',sans-serif">নতুন পাসওয়ার্ড সেট করো</h2>
+  <p class="account-note" style="margin:0 0 12px">নতুন পাসওয়ার্ডটি দুইবার লিখে Update Password চাপো।</p>
+  <div class="account-grid">
+   <div><label class="label" for="newPassword">নতুন পাসওয়ার্ড</label><input id="newPassword" type="password" autocomplete="new-password" placeholder="কমপক্ষে ৮ অক্ষর"></div>
+   <div><label class="label" for="confirmNewPassword">আবার লিখো</label><input id="confirmNewPassword" type="password" autocomplete="new-password" placeholder="পাসওয়ার্ড নিশ্চিত করো"></div>
+  </div>
+  <div class="account-actions"><button id="saveNewPasswordBtn" class="primary-mini">Update Password</button></div>
+  <p id="passwordResetMessage" class="account-note" role="status" aria-live="polite"></p>
+ </div>
 </section>
 <section id="pendingPanel" class="data-panel hidden"><h2>অনুমোদনের অপেক্ষায়</h2><p class="account-note">তোমার Registration Request Admin-এর কাছে পাঠানো হয়েছে। অনুমোদন হলে QR তৈরি ও সংরক্ষণ করতে পারবে।</p></section>
 <section id="myQrPanel" class="data-panel hidden"><h2>My QR Pages</h2><div id="myQrList" class="qr-list"><p class="account-note">তোমার QR পেজগুলো এখানে দেখা যাবে।</p></div></section>
