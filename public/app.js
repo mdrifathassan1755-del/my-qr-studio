@@ -49,7 +49,7 @@ async function sendRecoveryOtp(){
   const {error}=await db.auth.resetPasswordForEmail(email);
   if(error)throw error;
   recoveryEmail=email;
-  showPasswordReset(`৬ সংখ্যার OTP ${email} ঠিকানায় পাঠানো হয়েছে। ইমেইল থেকে কোডটি লিখে নতুন পাসওয়ার্ড সেট করো।`);
+  showPasswordReset(`৮ সংখ্যার OTP ${email} ঠিকানায় পাঠানো হয়েছে। ইমেইল থেকে কোডটি লিখে নতুন পাসওয়ার্ড সেট করো।`);
  }catch(e){setMsg(e.message||'OTP পাঠানো যায়নি।');}
  finally{btn.disabled=false;btn.textContent=old;}
 }
@@ -57,7 +57,7 @@ async function saveNewPassword(){
  const token=$('recoveryOtp').value.trim().replace(/\s+/g,'');
  const password=$('newPassword').value,confirmPassword=$('confirmNewPassword').value;
  if(!recoveryEmail){$('passwordResetMessage').textContent='প্রথমে Forgot Password দিয়ে OTP নাও।';return;}
- if(!/^\d{6}$/.test(token)){$('passwordResetMessage').textContent='ইমেইলে পাওয়া ৬ সংখ্যার OTP লিখো।';return;}
+ if(!/^\d{8}$/.test(token)){$('passwordResetMessage').textContent='ইমেইলে পাওয়া ৮ সংখ্যার OTP লিখো।';return;}
  if(password.length<8){$('passwordResetMessage').textContent='পাসওয়ার্ড কমপক্ষে ৮ অক্ষরের হতে হবে।';return;}
  if(password!==confirmPassword){$('passwordResetMessage').textContent='দুটি পাসওয়ার্ড মিলছে না।';return;}
  const btn=$('saveNewPasswordBtn');btn.disabled=true;btn.textContent='যাচাই হচ্ছে...';
