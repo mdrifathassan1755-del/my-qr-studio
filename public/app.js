@@ -6,7 +6,7 @@ const $=id=>document.getElementById(id);
 const toast=(m)=>{const t=$('toast');if(t){t.textContent=m;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),3200)}};
 if(!window.supabase||!cfg.SUPABASE_URL||!cfg.SUPABASE_ANON_KEY){toast('Supabase config পাওয়া যায়নি।');return;}
 const db=window.supabase.createClient(cfg.SUPABASE_URL,cfg.SUPABASE_ANON_KEY);
-let session=null, profile=null, editing=null, savedImages=[], qrAccent='#8b7cff', recoveryMode=false, recoveryEventSeen=false, recoveryWaitResolve=null;
+let session=null, profile=null, editing=null, savedImages=[], qrAccent='#8b7cff', recoveryMode=false, recoveryEmail='';
 const themeColors={violet:['#7568ef','#c2b6ff'],ocean:['#087eae','#73dce8'],rose:['#c54b91','#ffb4ce'],amber:['#b8752c','#ffe09b']};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const setMsg=m=>{if($('authMessage'))$('authMessage').textContent=m};
@@ -36,32 +36,47 @@ function showPasswordReset(message=''){
  if($('passwordResetMessage'))$('passwordResetMessage').textContent=message;
 }
 function leavePasswordReset(message){
- recoveryMode=false;show('passwordResetPanel',false);show('authSignedOut',true);show('authSignedIn',false);
+ recoveryMode=false;recoveryEmail='';show('passwordResetPanel',false);show('authSignedOut',true);show('authSignedIn',false);
+ $('recoveryOtp').value='';$('newPassword').value='';$('confirmNewPassword').value='';
  const cleanUrl=location.origin+location.pathname;history.replaceState({},document.title,cleanUrl);
  setMsg(message);
 }
+async function sendRecoveryOtp(){
+ const email=$('authEmail').value.trim();
+ if(!email){setMsg('আগে ইমেইল লিখো।');return;}
+ const btn=$('forgotBtn');btn.disabled=true;const old=btn.textContent;btn.textContent='পাঠানো হচ্ছে...';
+ try{
+  const {error}=await db.auth.resetPasswordForEmail(email);
+  if(error)throw error;
+  recoveryEmail=email;
+  showPasswordReset(`৬ সংখ্যার OTP ${email} ঠিকানায় পাঠানো হয়েছে। ইমেইল থেকে কোডটি লিখে নতুন পাসওয়ার্ড সেট করো।`);
+ }catch(e){setMsg(e.message||'OTP পাঠানো যায়নি।');}
+ finally{btn.disabled=false;btn.textContent=old;}
+}
 async function saveNewPassword(){
+ const token=$('recoveryOtp').value.trim().replace(/\s+/g,'');
  const password=$('newPassword').value,confirmPassword=$('confirmNewPassword').value;
+ if(!recoveryEmail){$('passwordResetMessage').textContent='প্রথমে Forgot Password দিয়ে OTP নাও।';return;}
+ if(!/^\d{6}$/.test(token)){$('passwordResetMessage').textContent='ইমেইলে পাওয়া ৬ সংখ্যার OTP লিখো।';return;}
  if(password.length<8){$('passwordResetMessage').textContent='পাসওয়ার্ড কমপক্ষে ৮ অক্ষরের হতে হবে।';return;}
  if(password!==confirmPassword){$('passwordResetMessage').textContent='দুটি পাসওয়ার্ড মিলছে না।';return;}
- const btn=$('saveNewPasswordBtn');btn.disabled=true;btn.textContent='Updating...';
+ const btn=$('saveNewPasswordBtn');btn.disabled=true;btn.textContent='যাচাই হচ্ছে...';
  try{
-  const {data:{session:activeSession},error:sessionError}=await db.auth.getSession();
-  if(sessionError)throw sessionError;
-  if(!activeSession)throw new Error('Recovery session পাওয়া যায়নি। লিংকের মেয়াদ শেষ হতে পারে। Forgot Password দিয়ে নতুন লিংক নাও।');
-  const {error}=await db.auth.updateUser({password});if(error)throw error;
+  const {error:verifyError}=await db.auth.verifyOtp({email:recoveryEmail,token,type:'recovery'});
+  if(verifyError)throw verifyError;
+  btn.textContent='পাসওয়ার্ড সেভ হচ্ছে...';
+  const {error:updateError}=await db.auth.updateUser({password});if(updateError)throw updateError;
   await db.auth.signOut();
-  $('newPassword').value='';$('confirmNewPassword').value='';
   leavePasswordReset('পাসওয়ার্ড সফলভাবে পরিবর্তন হয়েছে। এখন নতুন পাসওয়ার্ড দিয়ে Login করো।');
- }catch(e){$('passwordResetMessage').textContent=e.message||'পাসওয়ার্ড পরিবর্তন করা যায়নি।';}
- finally{btn.disabled=false;btn.textContent='Update Password';}
+ }catch(e){$('passwordResetMessage').textContent=e.message||'OTP যাচাই বা পাসওয়ার্ড পরিবর্তন করা যায়নি।';}
+ finally{btn.disabled=false;btn.textContent='Verify OTP & Update Password';}
 }
 async function refresh(){if(recoveryMode)return;const {data:{session:s}}=await db.auth.getSession();session=s;if(!session){profile=null;show('authSignedOut',true);show('authSignedIn',false);hideCreator();show('accountPanel',true);return;}const {data:p,error}=await db.from('profiles').select('*').eq('id',session.user.id).maybeSingle();if(error||!p){setMsg('Profile load হয়নি। Supabase-এর MIGRATE-AND-RUN.sql চালানো আছে কি না দেখো.');return;}profile=p;show('authSignedOut',false);show('authSignedIn',true);$('accountName').textContent=p.display_name||session.user.email;$('accountEmail').textContent=session.user.email;$('accountStatus').textContent=p.role==='admin'?'MASTER ADMIN':p.status.toUpperCase();show('accountPanel',true);if(p.status!=='approved'){hideCreator();show('pendingPanel',true);return;}showCreator();show('pendingPanel',false);show('myQrPanel',true);await loadMyQr();if(p.role==='admin'){show('adminPanel',true);await loadAdmin();}else show('adminPanel',false);}
 function setup(){
  document.querySelectorAll('.swatch').forEach(b=>b.addEventListener('click',()=>{const palette={violet:'#8b7cff',ocean:'#35c8e6',rose:'#f078b5',amber:'#f0b34f'};qrAccent=palette[b.dataset.color]||'#8b7cff';}));
  $('showRegisterBtn').addEventListener('click',()=>{const is=$('registerNameWrap').classList.contains('hidden');show('registerNameWrap',is);$('signInBtn').textContent=is?'Create account':'Login';$('showRegisterBtn').textContent=is?'Back to Login':'নতুন অ্যাকাউন্ট খুলুন';$('authPassword').autocomplete=is?'new-password':'current-password';setMsg(is?'নতুন অ্যাকাউন্ট তৈরি করলে Admin অনুমোদনের পর ব্যবহার করতে পারবে।':'Login করো।');});
  $('signInBtn').addEventListener('click',async()=>{const email=$('authEmail').value.trim(),password=$('authPassword').value;try{if(!$('registerNameWrap').classList.contains('hidden')){const name=$('registerName').value.trim();if(!name)throw new Error('নাম লিখো।');const {error}=await db.auth.signUp({email,password,options:{data:{display_name:name}}});if(error)throw error;setMsg('Registration হয়েছে। ইমেইল Confirm করে Admin approval-এর অপেক্ষা করো।');}else{const {error}=await db.auth.signInWithPassword({email,password});if(error)throw error;await refresh();}}catch(e){setMsg(e.message||'Authentication failed');}});
- $('forgotBtn').addEventListener('click',async()=>{const email=$('authEmail').value.trim();if(!email){setMsg('আগে ইমেইল লিখো।');return;}const btn=$('forgotBtn');btn.disabled=true;try{const {error}=await db.auth.resetPasswordForEmail(email,{redirectTo:location.origin+'/?reset=1'});setMsg(error?error.message:'Password reset email পাঠানো হয়েছে। ইমেইলের লিংক খুললে এখানেই নতুন পাসওয়ার্ড দেওয়ার ফর্ম আসবে।');}catch(e){setMsg(e.message||'Reset email পাঠানো যায়নি।');}finally{btn.disabled=false;}});
+ $('forgotBtn').addEventListener('click',sendRecoveryOtp);
  $('saveNewPasswordBtn').addEventListener('click',saveNewPassword);
  $('signOutBtn').addEventListener('click',async()=>{await db.auth.signOut();session=null;profile=null;hideCreator();show('pendingPanel',false);setMsg('Logout হয়েছে।');});
  $('createUserForm').addEventListener('submit',createUser);
@@ -77,44 +92,8 @@ function setup(){
  setup();
  // Listen before getSession so the Supabase PASSWORD_RECOVERY event is not missed.
  db.auth.onAuthStateChange((event)=>{
-  if(event==='PASSWORD_RECOVERY'){
-   recoveryEventSeen=true;
-   if(recoveryWaitResolve){recoveryWaitResolve();recoveryWaitResolve=null;}
-   setTimeout(()=>showPasswordReset('Recovery link যাচাই হয়েছে। নতুন পাসওয়ার্ড সেট করো।'),0);
-   return;
-  }
   if(['SIGNED_IN','SIGNED_OUT','INITIAL_SESSION','USER_UPDATED'].includes(event))setTimeout(()=>{if(!recoveryMode)refresh();},0);
  });
- const params=new URLSearchParams(location.search);
- const hashParams=new URLSearchParams(location.hash.startsWith('#')?location.hash.slice(1):location.hash);
- const isResetRoute=params.get('reset')==='1'||hashParams.get('type')==='recovery'||hashParams.has('access_token')||params.has('code');
- if(isResetRoute){
-  setMsg('পাসওয়ার্ড রিসেট লিংক যাচাই হচ্ছে… একটু অপেক্ষা করো।');
-  let initialSession=null;
-  try{
-   const result=await db.auth.getSession();
-   if(result.error)throw result.error;
-   initialSession=result.data?.session||null;
-  }catch(e){console.warn('Recovery session check:',e);}
-  if(!initialSession&&!recoveryEventSeen){
-   await Promise.race([
-    new Promise(resolve=>{recoveryWaitResolve=resolve;}),
-    new Promise(resolve=>setTimeout(resolve,12000))
-   ]);
-   recoveryWaitResolve=null;
-   try{
-    const result=await db.auth.getSession();
-    if(result.data?.session)initialSession=result.data.session;
-   }catch(e){console.warn('Recovery session retry:',e);}
-  }
-  if(initialSession||recoveryEventSeen){
-   showPasswordReset('Recovery link যাচাই হয়েছে। এখন নতুন পাসওয়ার্ড সেট করো।');
-  }else{
-   const errorText=params.get('error_description')||hashParams.get('error_description')||params.get('error')||hashParams.get('error');
-   setMsg(errorText?'লিংক যাচাই করা যায়নি: '+errorText:'লিংক যাচাই করা যায়নি বা মেয়াদ শেষ। Gmail থেকে সর্বশেষ Reset Password ইমেইলটি খুলে আবার চেষ্টা করো।');
-  }
-  return;
- }
  await refresh();
 })();
 })();
