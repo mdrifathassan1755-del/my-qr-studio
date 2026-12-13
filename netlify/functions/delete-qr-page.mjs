@@ -1,0 +1,8 @@
+import { createClient } from "@supabase/supabase-js";
+export default async (req)=>{
+ if(req.method!=='POST')return Response.json({error:'Method not allowed.'},{status:405});const url=process.env.SUPABASE_URL,key=process.env.SUPABASE_SERVICE_ROLE_KEY;if(!url||!key)return Response.json({error:'Server unavailable.'},{status:500});
+ const token=(req.headers.get('authorization')||'').replace(/^Bearer\s+/i,'');if(!token)return Response.json({error:'Login required.'},{status:401});const db=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}});const {data:a,error:ae}=await db.auth.getUser(token);if(ae||!a.user)return Response.json({error:'Invalid session.'},{status:401});
+ const {data:profile}=await db.from('profiles').select('role,status,access_until').eq('id',a.user.id).single();if(!profile||profile.status!=='approved'||(profile.role!=='admin'&&profile.access_until&&new Date(profile.access_until).getTime()<=Date.now()))return Response.json({error:'Trial/Access expired.'},{status:403});
+ let body;try{body=await req.json()}catch{return Response.json({error:'Invalid JSON.'},{status:400})};const {data:page,error}=await db.from('qr_pages').select('id,image_paths').eq('id',body.id).eq('owner_id',a.user.id).single();if(error||!page)return Response.json({error:'QR page not found.'},{status:404});
+ const paths=(page.image_paths||[]).map(x=>typeof x==='string'?x:x?.path).filter(Boolean);if(paths.length){const {error:e}=await db.storage.from('qr-images').remove(paths);if(e)return Response.json({error:e.message},{status:500});}const {error:de}=await db.from('qr_pages').delete().eq('id',page.id).eq('owner_id',a.user.id);if(de)return Response.json({error:de.message},{status:500});return Response.json({ok:true});
+};
