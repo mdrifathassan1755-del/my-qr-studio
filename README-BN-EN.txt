@@ -1,49 +1,84 @@
-MY QR STUDIO — UPDATED DEPLOYMENT PACKAGE
+MY QR STUDIO — UPDATED PROJECT PACKAGE
+======================================
 
-WHAT IS INCLUDED
-- Responsive My QR Studio page builder (Bangla interface)
-- Supabase email login and registration
-- New registrations receive pending status until Master Admin approval
-- Approved users can create, edit, view and delete their own QR pages
-- Public QR pages work without visitor login
-- Multiple image uploads to Supabase Storage
-- WhatsApp, Facebook, Telegram and custom website links
-- QR PNG download button
-- Master Admin dashboard: view User email/role/status and QR counts; approve, suspend and remove users; create approved users
-- Admin-only server endpoint for User listing; User removal also attempts to remove their uploaded QR images
-- Row Level Security policies and server-side Admin functions
-- Netlify deployment configuration and SEO starter files
+এই প্যাকেজে আগের My QR Studio ফিচার অক্ষত রেখে Trial, Admin User Management, QR-এর নতুন ধরন, Page Theme/Design এবং Server-side Content Moderation-এর কোড যুক্ত করা হয়েছে।
 
-IMPORTANT BEFORE DEPLOYING
-1. In Supabase SQL Editor, run supabase/MIGRATE-AND-RUN.sql. This is a migration for the existing project where the original schema.sql has already been run. If setting up a brand-new project, run schema.sql first, then MIGRATE-AND-RUN.sql.
-2. In Supabase Authentication > URL Configuration, set Site URL to https://inquisitive-marzipan-39a62e.netlify.app and add that URL to Redirect URLs.
-3. In Netlify, deploy the contents of this folder (the folder containing netlify.toml). Do not upload only index.html.
-4. In Netlify Site configuration > Environment variables, add:
-   SUPABASE_URL = https://srncqbptijxdjlxeegza.supabase.co
-   SUPABASE_SERVICE_ROLE_KEY = [copy the service_role/secret key privately from Supabase]
-   The service role key must ONLY be stored in Netlify environment variables. Never paste it into ChatGPT, HTML, app.js, or the public Supabase config.
-5. Make sure these are configured as Site environment variables available to Functions (not only as App Builder/agent secrets), with Functions scope enabled. Trigger a fresh Netlify deploy after setting or changing environment variables.
-6. Sign in with the existing Admin account. The existing Admin profile should remain role=admin and status=approved. Check the profile UUID in Supabase if the dashboard does not show Master Admin.
-7. Test registration with a separate email. It should show pending until Admin approves it.
+মূল ফিচার
+---------
+- Responsive Page QR builder: লেখা, একাধিক ছবি, থিম, ডিজাইন ও social links।
+- Login, Gmail registration, password recovery এবং sessionStorage-based tab session।
+- নতুন User Registration সম্পন্ন হলেই, Admin Approval ছাড়াই ৭ দিনের Free Trial শুরু।
+- Trial শেষ হলে create/edit/delete বন্ধ; QR scan করলে Expired Notice দেখায়। QR ডেটা ও ছবি সংরক্ষিত থাকে; Admin মেয়াদ বাড়ালে আগের QR আবার চালু হয়।
+- Admin Dashboard: User ID, Gmail, status, access expiry, QR count এবং Approve/Extend/Unlimited/Suspend/Reactivate/Remove।
+- User dashboard-এ Admin WhatsApp Contact: +8801788688667।
+- ১০টি selectable color theme এবং ৫টি page layout design, preview-সহ।
+- Image Only QR: একটি ছবি; scan করলে site header/title ছাড়াই full-screen image। Trial expiry-তে এটি বন্ধ হয়, data retained থাকে।
+- Website QR: scan করলে Netlify redirect endpoint দিয়ে সরাসরি destination website-এ redirect হয়; Trial expiry-তে redirect বন্ধ হয়।
+- WhatsApp, Facebook, Telegram, YouTube, TikTok ও custom website social buttons।
+- QR PNG download।
+- QR public content Netlify function দিয়ে serve হয়; anonymous direct database SELECT বন্ধ। QR image private bucket-এ থাকে এবং স্বল্পমেয়াদি signed URL দিয়ে দেখানো হয়।
 
-USER FLOW
-- A visitor scans a published QR page and can view it without logging in.
-- A creator registers, confirms email if email confirmation is enabled, and waits for Admin approval.
-- Once approved, the creator can create and manage only their own QR pages.
-- Admin can create accounts or approve/suspend/remove ordinary User accounts. Admin-created accounts are email-confirmed by the server function and can sign in with the temporary password set by Admin.
+DEPLOY করার আগে — জরুরি
+----------------------
+এই ZIP এখনো তোমার Live Netlify/Supabase project-এ deploy বা live-test করা হয়নি। প্রথমে নিচের ধাপগুলো অনুসরণ করতে হবে।
 
-CONTACT NUMBER
-The site footer contact number has not been supplied yet. Add your chosen public contact number before inviting users. Do not publish a private number unless you intend it to be public.
+1) Supabase SQL — শুধু নতুন নিরাপদ Registration migration
+   - `supabase/AUTO-TRIAL-REGISTRATION-MIGRATION.sql` একবার Supabase SQL Editor-এ Run করো।
+   - `schema.sql`, `MIGRATE-AND-RUN.sql`, `TRIAL-ACCESS-MIGRATION.sql` বা পুরোনো approval migration আবার চালাবে না।
+   - নতুন migration শুধু profile-এর trial fields ও registration trigger ঠিক করে; QR table, QR records, image bucket, stored images বা RLS policies পরিবর্তন করে না.
 
-SECURITY NOTES
-- The browser contains only the Supabase project URL and publishable key. This key is designed for browser use with RLS.
-- Admin create/delete/moderation actions verify the caller's session and Admin role on Netlify Functions.
-- Keep SUPABASE_SERVICE_ROLE_KEY private in Netlify. Never put it in the ZIP's public files.
-- Public QR images are intentionally readable by anyone who has the image URL because QR pages are public. Do not upload private photos.
+2) Netlify Environment Variables
+   আগে থেকে থাকা variables রাখবে:
+   - SUPABASE_URL
+   - SUPABASE_SERVICE_ROLE_KEY (শুধু Netlify Functions environment-এ; কখনো public file বা chat-এ নয়)
 
-KNOWN LIMITATIONS / TESTING
-- This package has not been deployed to your Netlify site or connected live to your Supabase project by ChatGPT. The JavaScript syntax, HTML parsing, ZIP integrity, and static endpoint checks were run locally; live authentication, database, storage, and browser download tests still require deployment and a real sign-in.
-- Email delivery depends on your Supabase Auth email settings.
-- Google indexing is not guaranteed; verify the sitemap in Google Search Console after deployment.
-- QR image upload limit: 5 MB per image, maximum 12 images selected in the interface.
-- For production, enable a custom SMTP provider in Supabase and configure backups/rate limits.
+   নতুন variable:
+   - OPENAI_MODERATION_API_KEY (server-side content screening চালু করার জন্য; key শুধু Netlify Environment Variables-এ রাখবে, public/supabase-config.js-এ নয়)। Moderation ON থাকলে key না থাকলে বা API ব্যর্থ হলে QR save বন্ধ থাকবে; Moderation OFF থাকলে OpenAI API কল হবে না এবং basic checks চলবে।
+   - ADMIN_WHATSAPP optional; international digits only. Default number +8801788688667।
+
+3) Supabase Authentication URL Configuration
+   Site URL: https://inquisitive-marzipan-39a62e.netlify.app
+   Redirect URLs-এ site root এবং প্রয়োজনীয় wildcard URL রাখবে।
+
+4) Netlify Deploy
+   - ZIP extract করে project-এর সব ফাইল (netlify.toml-সহ) deploy করবে; শুধু index.html নয়।
+   - Environment variable যোগ/পরিবর্তনের পর নতুন deploy করতে হবে।
+
+5) Live test checklist
+   - Existing Admin login ও User Management।
+   - নতুন User registration-এ ৭ দিনের trial শুরু হচ্ছে কি না।
+   - Page QR create/edit/delete এবং multiple images।
+   - Image Only QR scan: header/title ছাড়া image full screen।
+   - Website QR scan: target URL-এ redirect।
+   - YouTube/TikTok icons and links।
+   - Trial expiry হলে তিন ধরনের QR scan-এ access বন্ধ; Admin extend করলে আবার চালু।
+   - User যেন অন্য User-এর QR বা Admin Dashboard access করতে না পারে।
+   - Password recovery ও PNG download।
+
+SECURITY LIMITATION
+-------------------
+- QR save server-side-এ moderation endpoint দিয়ে text এবং uploaded images screen করে; obvious adult/sexual product keywords ও domain patterns-ও block করা হয়।
+- Automated moderation ১০০% নির্ভুল নয়। URL text/domain check সব destination website-এর সম্পূর্ণ page content পড়ে না; তাই সব ধরনের sexual product/link শনাক্ত হবে—এমন নিশ্চয়তা দেওয়া যায় না। Production ব্যবহারের আগে manual Admin review/report workflow যোগ করা ভালো।
+- Moderation API key-এর ব্যবহার অনুযায়ী আলাদা API cost হতে পারে।
+- SessionStorage tab-scoped; সাধারণত tab বন্ধ হলে session শেষ হয়, তবে browser tab restore/session restore আচরণে ব্যতিক্রম হতে পারে।
+
+PASSWORD RECOVERY
+-----------------
+Forgot Password email OTP flow আগের মতোই রাখা হয়েছে। Recovery OTP বা password কাউকে দেবে না।
+
+IMPORTANT
+---------
+এই প্যাকেজের JavaScript ও Netlify function syntax checks এবং HTML duplicate-ID checks চালানো হয়েছে। কিন্তু live Supabase, Netlify, browser, moderation API, QR scan ও storage flow পরীক্ষা করা হয়নি। SQL migration চালানো এবং deploy করার পর ধাপে ধাপে live test করা আবশ্যক।
+
+IMPORTANT UPDATE NOTES:
+- নতুন Registration সঙ্গে সঙ্গে ৭ দিনের Free Trial শুরু করবে; Admin Approval লাগবে না। Email confirmation চালু থাকলে Gmail confirm করে Login করতে হবে, কিন্তু Trial-এর গণনা Registration সময় থেকেই শুরু।
+- `AUTO-TRIAL-REGISTRATION-MIGRATION.sql` ছাড়া অন্য কোনো SQL এই আপডেটের জন্য চালাবে না।
+- QR listing/editing owner-verified Netlify functions ব্যবহার করে; User শুধু নিজের QR দেখতে/সম্পাদনা করতে পারে।
+- মেয়াদ শেষ হলে QR তালিকার রেকর্ড থাকবে, কিন্তু Open/Edit/Delete action বন্ধ থাকবে; public scan-এ expired notice দেখাবে।
+
+IMPORTANT DATABASE SETUP
+You have already run AUTO-TRIAL-REGISTRATION-MIGRATION.sql and TRIAL-ACCESS-MIGRATION.sql.
+Before deploying this ZIP, also run supabase/MODERATION-TOGGLE-MIGRATION.sql once in Supabase SQL Editor if the global app_settings table has not already been created. The save function intentionally fails closed when the moderation setting is missing.
+
+ADMIN USER MANAGEMENT UPDATE
+The dashboard now shows User ID, email, QR count, and access status/expiry. Actions include a fresh 7-day trial, extend by entered days, unlimited access, reactivate, suspend, and remove.
