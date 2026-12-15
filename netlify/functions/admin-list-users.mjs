@@ -23,5 +23,9 @@ export default async (req) => {
     if ((data?.users || []).length < 100) break;
   }
   const emailById = new Map(users.map(u => [u.id, u.email || ""]));
-  return Response.json({ users: (profiles || []).map(p => ({ ...p, email: emailById.get(p.id) || "" })) });
+  const { data: qrRows, error: qrError } = await supabase.from("qr_pages").select("owner_id");
+  if (qrError) return Response.json({ error: "QR usage could not be loaded: " + qrError.message }, { status: 500 });
+  const qrCounts = new Map();
+  for (const row of (qrRows || [])) qrCounts.set(row.owner_id, (qrCounts.get(row.owner_id) || 0) + 1);
+  return Response.json({ users: (profiles || []).map(p => ({ ...p, email: emailById.get(p.id) || "", qr_count: qrCounts.get(p.id) || 0 })) });
 };
